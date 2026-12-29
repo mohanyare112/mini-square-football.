@@ -17,24 +17,24 @@
 .buttons{display:grid;grid-template-columns:repeat(2,68px);gap:10px;pointer-events:auto}
 button{height:58px;border:1px solid #ffffff66;border-radius:50%;background:#102f48dd;color:white;font-weight:800;font-size:12px;touch-action:none}
 button:active{background:#1b83b8}
-#message{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:clamp(22px,5vw,42px);font-weight:900;text-shadow:0 3px 12px #000;text-align:center;display:none}
+#zoom{position:absolute;right:18px;bottom:178px;display:flex;gap:8px;pointer-events:auto}#zoom button{width:46px;height:46px;border-radius:14px;font-size:22px;background:#102f48dd}#message{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:clamp(22px,5vw,42px);font-weight:900;text-shadow:0 3px 12px #000;text-align:center;display:none}
 #foot{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);font-size:10px;color:#ffffff99;white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="game"></div><div id="hud">
  <div id="top"><div class="pill"><b>MINI SQUARE FOOTBALL</b><div style="font-size:11px;color:#b9d9e8">3D prototype · Round 1</div></div><div class="pill" id="score">Goals: 0</div></div>
- <div class="pill" id="help">Move with joystick / WASD. Tap SHOOT near the ball. Four goals face inward from four different sides.</div>
+ <div class="pill" id="help">Move with joystick / WASD. Shoot while moving when near the ball. Use +/- to zoom. Four goals face inward from four different sides.</div>
  <div class="pill" id="status">You: Blue<br>Keeper: Auto</div>
  <div id="message"></div>
- <div id="controls"><div id="stick"><div id="nub"></div></div><div class="buttons"><button id="skill">SKILL</button><button id="shoot">SHOOT</button><button id="sprint">SPRINT</button><button id="reset">RESET</button></div></div>
+ <div id="zoom"><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div>\n <div id="controls"><div id="stick"><div id="nub"></div></div><div class="buttons"><button id="skill">SKILL</button><button id="shoot">SHOOT</button><button id="sprint">SPRINT</button><button id="reset">RESET</button></div></div>
  <div id="foot">Prototype controls · Online multiplayer is not connected yet</div>
 </div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const root=document.querySelector('#game');
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8bc5d9); scene.fog=new THREE.Fog(0x8bc5d9,24,48);
-const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,100); camera.position.set(10,14,16); camera.lookAt(0,0,0);
+const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,100); camera.position.set(10,14,16); camera.lookAt(0,0,0); let zoomLevel=1, cameraTarget=new THREE.Vector3(0,0,0);
 const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; root.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x35533d,2));
 const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-6,13,8);sun.castShadow=true;scene.add(sun);
@@ -62,13 +62,38 @@ function goal(side,type,color){
  return {x,z,rot,width,height,type,color};
 }
 const goals=[goal('north','standard',0xffffff),goal('south','standard',0xffffff),goal('east','handball',0xffc928),goal('west','handball',0xffc928)];
-// players with simple capsule bodies
+// Detailed stylized human footballers: head, face, hair, jersey, shorts, socks, boots and articulated limbs.
 function makePlayer(color,x,z,keeper=false){
  const group=new THREE.Group();group.position.set(x,0,z);
- const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.32,.55,4,8),mat(color));body.position.y=.72;body.castShadow=true;group.add(body);
- const head=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),mat(0xf0bd91));head.position.y=1.35;group.add(head);
- const footmat=mat(0x20242a);for(let s of [-1,1]){let f=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.38),footmat);f.position.set(s*.16,.16,.1);group.add(f)}
- if(keeper){const badge=new THREE.Mesh(new THREE.SphereGeometry(.13,12,8),yellow);badge.position.set(0,1.65,0);group.add(badge)}
+ const shirtMat=mat(color), skin=mat(0xb97852), shortsMat=mat(keeper?0x202b39:0x172d45), sockMat=mat(0xf4f4ee), bootMat=mat(0x111820);
+ // shorts and torso
+ const shorts=new THREE.Mesh(new THREE.CylinderGeometry(.25,.29,.34,12),shortsMat);shorts.position.y=.48;group.add(shorts);
+ const torso=new THREE.Mesh(new THREE.CylinderGeometry(.25,.34,.67,14),shirtMat);torso.position.y=.98;torso.castShadow=true;group.add(torso);
+ const collar=new THREE.Mesh(new THREE.TorusGeometry(.105,.025,8,18),mat(0xf5f5f5));collar.position.y=1.315;collar.rotation.x=Math.PI/2;group.add(collar);
+ // jersey stripe and number-like chest badge
+ const stripe=new THREE.Mesh(new THREE.BoxGeometry(.055,.5,.018),mat(0xffffff));stripe.position.set(.08,.99,.333);group.add(stripe);
+ const badge=new THREE.Mesh(new THREE.CircleGeometry(.065,16),mat(keeper?0xffdf50:0xffffff));badge.position.set(-.13,1.12,.326);group.add(badge);
+ // neck and head
+ const neck=new THREE.Mesh(new THREE.CylinderGeometry(.085,.095,.16,10),skin);neck.position.y=1.39;group.add(neck);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.205,20,16),skin);head.scale.set(.9,1.13,.92);head.position.y=1.61;head.castShadow=true;group.add(head);
+ const hair=new THREE.Mesh(new THREE.SphereGeometry(.207,16,10,0,Math.PI*2,0,Math.PI*.48),mat(0x211a17));hair.position.y=1.69;group.add(hair);
+ // face points toward local +Z
+ const eyeMat=mat(0x171717);for(const ex of [-.067,.067]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.018,8,8),eyeMat);eye.position.set(ex,1.63,.18);group.add(eye)}
+ const arms=[], legs=[];
+ for(const side of [-1,1]){
+   const arm=new THREE.Group();arm.position.set(side*.29,1.22,0);
+   const upper=new THREE.Mesh(new THREE.CylinderGeometry(.075,.09,.34,10),shirtMat);upper.position.y=-.16;upper.rotation.z=side*.16;arm.add(upper);
+   const fore=new THREE.Mesh(new THREE.CylinderGeometry(.055,.065,.31,10),skin);fore.position.set(side*.035,-.46,.015);fore.rotation.z=side*.12;arm.add(fore);
+   const hand=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),skin);hand.position.set(side*.05,-.63,.025);arm.add(hand);
+   group.add(arm);arms.push(arm);
+   const leg=new THREE.Group();leg.position.set(side*.14,.39,0);
+   const thigh=new THREE.Mesh(new THREE.CylinderGeometry(.105,.09,.28,10),shortsMat);thigh.position.y=-.14;leg.add(thigh);
+   const sock=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.34,10),sockMat);sock.position.y=-.44;leg.add(sock);
+   const boot=new THREE.Mesh(new THREE.BoxGeometry(.15,.12,.29),bootMat);boot.position.set(0,-.64,.09);leg.add(boot);
+   group.add(leg);legs.push(leg);
+ }
+ if(keeper){const gloves=mat(0xffdf50);arms.forEach(a=>{const glove=new THREE.Mesh(new THREE.SphereGeometry(.085,10,8),gloves);glove.position.set(0,-.64,.03);a.add(glove)})}
+ group.userData={arms,legs,phase:Math.random()*6,keeper};
  scene.add(group);return group;
 }
 const players=[
@@ -88,11 +113,11 @@ let vel=new THREE.Vector3(), goalsScored=0, skillUntil=0, sprint=false;
 const scoreEl=document.querySelector('#score'), message=document.querySelector('#message');
 function show(t){message.textContent=t;message.style.display='block';setTimeout(()=>message.style.display='none',1300)}
 function resetBall(){ball.position.set(0,.25,0);vel.set(0,0,0)}
-function shoot(){let p=players[0].g.position;let dir=new THREE.Vector3(ball.position.x-p.x,0,ball.position.z-p.z);if(dir.length()<1.5){dir.normalize();vel.add(dir.multiplyScalar(8));vel.y=1.7}else show('Move closer to the ball!')}
+let lastMove=new THREE.Vector3(0,0,1),shootReady=true;\nfunction shoot(){if(!shootReady)return;let p=players[0].g.position;let toBall=new THREE.Vector3(ball.position.x-p.x,0,ball.position.z-p.z);if(toBall.length()<2.0){let dir=lastMove.clone();if(dir.length()<.1)dir.set(Math.sin(players[0].g.rotation.y),0,Math.cos(players[0].g.rotation.y));dir.normalize();vel.add(dir.multiplyScalar(10.5));vel.y=2.0;shootReady=false;setTimeout(()=>shootReady=true,380)}else show('Move closer to the ball!')}
 document.querySelector('#shoot').onclick=shoot;
 document.querySelector('#skill').onclick=()=>{skillUntil=performance.now()+650;players[0].g.rotation.y+=Math.PI/2;show('SKILL!')};
 document.querySelector('#sprint').onpointerdown=()=>sprint=true;document.querySelector('#sprint').onpointerup=()=>sprint=false;document.querySelector('#sprint').onpointerleave=()=>sprint=false;
-document.querySelector('#reset').onclick=()=>{resetBall();show('Ball reset')};
+document.querySelector('#reset').onclick=()=>{resetBall();show('Ball reset')};\ndocument.querySelector('#zoomIn').onclick=()=>{zoomLevel=Math.max(.62,zoomLevel-.12)};document.querySelector('#zoomOut').onclick=()=>{zoomLevel=Math.min(1.65,zoomLevel+.12)};
 let keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');let joy={x:0,y:0},active=false;
 stick.onpointerdown=e=>{active=true;stick.setPointerCapture(e.pointerId);moveJoy(e)};
@@ -105,7 +130,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
  let dz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
  let v=new THREE.Vector3(dx,0,dz);if(v.length()>1)v.normalize();
  let speed=(sprint||keys.shift?6.1:3.7);players[0].g.position.x=THREE.MathUtils.clamp(players[0].g.position.x+v.x*speed*dt,-6.2,6.2);players[0].g.position.z=THREE.MathUtils.clamp(players[0].g.position.z+v.z*speed*dt,-6.2,6.2);
- if(v.length()>.05)players[0].g.rotation.y=Math.atan2(v.x,v.z);
+ if(v.length()>.05){players[0].g.rotation.y=Math.atan2(v.x,v.z);lastMove.copy(v)}\n players.forEach((p,i)=>{let moving=i===0?v.length()>.05:true;let phase=now*.012+p.g.userData.phase;let swing=moving?Math.sin(phase)*.58:0;p.g.userData.legs.forEach((leg,j)=>leg.rotation.x=swing*(j===0?1:-1));p.g.userData.arms.forEach((arm,j)=>arm.rotation.x=-swing*(j===0?1:-1)*.65);p.g.position.y=moving?Math.abs(Math.sin(phase*2))*.035:0});
  // ball physics
  vel.y-=9.8*dt;ball.position.addScaledVector(vel,dt);if(ball.position.y<.23){ball.position.y=.23;vel.y=Math.abs(vel.y)*.32}
  vel.multiplyScalar(Math.pow(.985,dt*60));
@@ -125,7 +150,7 @@ function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/
  if(hit>=0){goalsScored++;scoreEl.textContent='Goals: '+goalsScored;show('GOAL!');resetBall()}
  // bounds
  if(Math.abs(ball.position.x)>7.15||Math.abs(ball.position.z)>7.15){ball.position.x=THREE.MathUtils.clamp(ball.position.x,-7.1,7.1);ball.position.z=THREE.MathUtils.clamp(ball.position.z,-7.1,7.1);vel.multiplyScalar(-.45)}
- renderer.render(scene,camera)
+ cameraTarget.lerp(new THREE.Vector3(players[0].g.position.x,0,players[0].g.position.z),.045);let camOffset=new THREE.Vector3(10,14,16).multiplyScalar(zoomLevel);camera.position.lerp(cameraTarget.clone().add(camOffset),.045);camera.lookAt(cameraTarget);renderer.render(scene,camera)
 }
 requestAnimationFrame(animate);
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
