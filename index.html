@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mini Square Football 3D — Prototype</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,Arial;color:#fff}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.pill{background:#07131ddd;border:1px solid #ffffff33;border-radius:14px;padding:8px 12px;backdrop-filter:blur(8px)}
+#top{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#help{position:absolute;top:65px;left:12px;font-size:12px;max-width:235px;line-height:1.35}
+#status{position:absolute;top:65px;right:12px;text-align:right;font-size:12px}
+#controls{position:absolute;bottom:18px;left:18px;right:18px;display:flex;justify-content:space-between;align-items:end}
+#stick{width:126px;height:126px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff66;position:relative;pointer-events:auto;touch-action:none}
+#nub{position:absolute;width:52px;height:52px;border-radius:50%;background:#ffffffaa;left:35px;top:35px}
+.buttons{display:grid;grid-template-columns:repeat(2,68px);gap:10px;pointer-events:auto}
+button{height:58px;border:1px solid #ffffff66;border-radius:50%;background:#102f48dd;color:white;font-weight:800;font-size:12px;touch-action:none}
+button:active{background:#1b83b8}
+#message{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font-size:clamp(22px,5vw,42px);font-weight:900;text-shadow:0 3px 12px #000;text-align:center;display:none}
+#foot{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);font-size:10px;color:#ffffff99;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="game"></div><div id="hud">
+ <div id="top"><div class="pill"><b>MINI SQUARE FOOTBALL</b><div style="font-size:11px;color:#b9d9e8">3D prototype · Round 1</div></div><div class="pill" id="score">Goals: 0</div></div>
+ <div class="pill" id="help">Move with joystick / WASD. Tap SHOOT near the ball. Four goals face inward from four different sides.</div>
+ <div class="pill" id="status">You: Blue<br>Keeper: Auto</div>
+ <div id="message"></div>
+ <div id="controls"><div id="stick"><div id="nub"></div></div><div class="buttons"><button id="skill">SKILL</button><button id="shoot">SHOOT</button><button id="sprint">SPRINT</button><button id="reset">RESET</button></div></div>
+ <div id="foot">Prototype controls · Online multiplayer is not connected yet</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const root=document.querySelector('#game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8bc5d9); scene.fog=new THREE.Fog(0x8bc5d9,24,48);
+const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,100); camera.position.set(10,14,16); camera.lookAt(0,0,0);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x35533d,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-6,13,8);sun.castShadow=true;scene.add(sun);
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
+const grass=mat(0x3d9b55), dark=mat(0x267542), white=mat(0xf3f5ed), blue=mat(0x1689db), red=mat(0xe74c3c), yellow=mat(0xffc928), black=mat(0x18212a), ballMat=mat(0xffffff);
+const floor=new THREE.Mesh(new THREE.BoxGeometry(15,.35,15),grass);floor.position.y=-.25;floor.receiveShadow=true;scene.add(floor);
+for(let i=0;i<8;i++){let strip=new THREE.Mesh(new THREE.BoxGeometry(15,.02,1.875),i%2?grass:dark);strip.position.set(0,-.06,-6.56+i*1.875);scene.add(strip)}
+function line(x,z,w,d){let m=new THREE.Mesh(new THREE.BoxGeometry(w,.025,d),white);m.position.set(x,-.055,z);scene.add(m)}
+line(0,0,15,.07);line(0,0,.07,15);
+const ring=new THREE.Mesh(new THREE.RingGeometry(1.45,1.53,64),white);ring.rotation.x=-Math.PI/2;ring.position.y=-.045;scene.add(ring);
+const centerDot=new THREE.Mesh(new THREE.CircleGeometry(.09,24),white);centerDot.rotation.x=-Math.PI/2;centerDot.position.y=-.035;scene.add(centerDot);
+// stadium perimeter
+for(let i=0;i<4;i++){let wall=new THREE.Mesh(new THREE.BoxGeometry(15.5,1.1,.35),mat(0x263d4b));let a=[0,Math.PI/2,Math.PI,Math.PI*1.5][i];wall.position.set(Math.sin(a)*7.75,.45,Math.cos(a)*7.75);wall.rotation.y=a;scene.add(wall)}
+// Goal mouth at each side; north/south standard, east/west handball style (lower, narrower)
+function goal(side,type,color){
+ const isNS=side==='north'||side==='south', width=type==='standard'?2.7:2.0, height=type==='standard'?1.65:1.25, depth=.85;
+ let x=0,z=0,rot=0;
+ if(side==='north'){z=-6.9;rot=0}else if(side==='south'){z=6.9;rot=Math.PI}else if(side==='east'){x=6.9;rot=-Math.PI/2}else{x=-6.9;rot=Math.PI/2}
+ const g=new THREE.Group();g.position.set(x,.0,z);g.rotation.y=rot;
+ const postMat=new THREE.MeshStandardMaterial({color,metalness:.25,roughness:.35});
+ for(const px of [-width/2,width/2]){let p=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,height,10),postMat);p.position.set(px,height/2,0);p.castShadow=true;g.add(p)}
+ let bar=new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,width,10),postMat);bar.rotation.z=Math.PI/2;bar.position.y=height;g.add(bar);
+ let net=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),new THREE.MeshBasicMaterial({color:0xffffff,wireframe:true,transparent:true,opacity:.25}));net.position.z=-depth/2;net.position.y=height/2;g.add(net);
+ scene.add(g);
+ return {x,z,rot,width,height,type,color};
+}
+const goals=[goal('north','standard',0xffffff),goal('south','standard',0xffffff),goal('east','handball',0xffc928),goal('west','handball',0xffc928)];
+// players with simple capsule bodies
+function makePlayer(color,x,z,keeper=false){
+ const group=new THREE.Group();group.position.set(x,0,z);
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.32,.55,4,8),mat(color));body.position.y=.72;body.castShadow=true;group.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.23,16,12),mat(0xf0bd91));head.position.y=1.35;group.add(head);
+ const footmat=mat(0x20242a);for(let s of [-1,1]){let f=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,.38),footmat);f.position.set(s*.16,.16,.1);group.add(f)}
+ if(keeper){const badge=new THREE.Mesh(new THREE.SphereGeometry(.13,12,8),yellow);badge.position.set(0,1.65,0);group.add(badge)}
+ scene.add(group);return group;
+}
+const players=[
+ {g:makePlayer(0x1689db,-1.2,1.4),x:-1.2,z:1.4,color:blue},
+ {g:makePlayer(0xe74c3c,1.3,-1.1),x:1.3,z:-1.1,color:red},
+ {g:makePlayer(0xffc928,-2.1,-2.1),x:-2.1,z:-2.1,color:yellow},
+ {g:makePlayer(0x9b59b6,2.1,2.0),x:2.1,z:2,color:mat(0x9b59b6)}
+];
+const keepers=[
+ makePlayer(0xffdd55,0,-5.8,true),makePlayer(0xffdd55,0,5.8,true),
+ makePlayer(0xffdd55,5.8,0,true),makePlayer(0xffdd55,-5.8,0,true)
+];
+keepers.forEach((k,i)=>{if(i===1)k.rotation.y=Math.PI;if(i===2)k.rotation.y=-Math.PI/2;if(i===3)k.rotation.y=Math.PI/2});
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.23,24,16),ballMat);ball.position.set(0,.25,0);ball.castShadow=true;scene.add(ball);
+const ballLine=new THREE.Mesh(new THREE.TorusGeometry(.24,.025,6,24),black);ballLine.rotation.x=Math.PI/2;ball.add(ballLine);
+let vel=new THREE.Vector3(), goalsScored=0, skillUntil=0, sprint=false;
+const scoreEl=document.querySelector('#score'), message=document.querySelector('#message');
+function show(t){message.textContent=t;message.style.display='block';setTimeout(()=>message.style.display='none',1300)}
+function resetBall(){ball.position.set(0,.25,0);vel.set(0,0,0)}
+function shoot(){let p=players[0].g.position;let dir=new THREE.Vector3(ball.position.x-p.x,0,ball.position.z-p.z);if(dir.length()<1.5){dir.normalize();vel.add(dir.multiplyScalar(8));vel.y=1.7}else show('Move closer to the ball!')}
+document.querySelector('#shoot').onclick=shoot;
+document.querySelector('#skill').onclick=()=>{skillUntil=performance.now()+650;players[0].g.rotation.y+=Math.PI/2;show('SKILL!')};
+document.querySelector('#sprint').onpointerdown=()=>sprint=true;document.querySelector('#sprint').onpointerup=()=>sprint=false;document.querySelector('#sprint').onpointerleave=()=>sprint=false;
+document.querySelector('#reset').onclick=()=>{resetBall();show('Ball reset')};
+let keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const stick=document.querySelector('#stick'),nub=document.querySelector('#nub');let joy={x:0,y:0},active=false;
+stick.onpointerdown=e=>{active=true;stick.setPointerCapture(e.pointerId);moveJoy(e)};
+stick.onpointermove=e=>{if(active)moveJoy(e)};
+stick.onpointerup=stick.onpointercancel=()=>{active=false;joy={x:0,y:0};nub.style.left='35px';nub.style.top='35px'};
+function moveJoy(e){let r=stick.getBoundingClientRect(),x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2),len=Math.hypot(x,y),m=43;if(len>m){x=x/len*m;y=y/len*m}joy={x:x/m,y:y/m};nub.style.left=(35+x)+'px';nub.style.top=(35+y)+'px'}
+let last=performance.now();
+function animate(now){requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.04);last=now;
+ let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
+ let dz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0)+joy.y;
+ let v=new THREE.Vector3(dx,0,dz);if(v.length()>1)v.normalize();
+ let speed=(sprint||keys.shift?6.1:3.7);players[0].g.position.x=THREE.MathUtils.clamp(players[0].g.position.x+v.x*speed*dt,-6.2,6.2);players[0].g.position.z=THREE.MathUtils.clamp(players[0].g.position.z+v.z*speed*dt,-6.2,6.2);
+ if(v.length()>.05)players[0].g.rotation.y=Math.atan2(v.x,v.z);
+ // ball physics
+ vel.y-=9.8*dt;ball.position.addScaledVector(vel,dt);if(ball.position.y<.23){ball.position.y=.23;vel.y=Math.abs(vel.y)*.32}
+ vel.multiplyScalar(Math.pow(.985,dt*60));
+ // light player-ball contact dribble
+ let dist=ball.position.distanceTo(new THREE.Vector3(players[0].g.position.x,.25,players[0].g.position.z));
+ if(dist<.72&&vel.length()<2.3){let dir=new THREE.Vector3(Math.sin(players[0].g.rotation.y),0,Math.cos(players[0].g.rotation.y));ball.position.x=players[0].g.position.x+dir.x*.62;ball.position.z=players[0].g.position.z+dir.z*.62}
+ // opponents drift toward ball
+ players.slice(1).forEach((p,i)=>{let target=new THREE.Vector3(ball.position.x,0,ball.position.z),d=target.sub(p.g.position);if(d.length()>.8){d.normalize();p.g.position.addScaledVector(d,dt*(1.25+i*.12));p.g.rotation.y=Math.atan2(d.x,d.z)}});
+ // keepers track ball along their goal line
+ keepers.forEach((k,i)=>{if(i<2){k.position.x=THREE.MathUtils.clamp(ball.position.x*.45,-1.05,1.05)}else{k.position.z=THREE.MathUtils.clamp(ball.position.z*.45,-.8,.8)}});
+ // detect goal zones near each side
+ let hit=-1;
+ if(ball.position.z<-6.55&&Math.abs(ball.position.x)<1.35)hit=0;
+ if(ball.position.z>6.55&&Math.abs(ball.position.x)<1.35)hit=1;
+ if(ball.position.x>6.55&&Math.abs(ball.position.z)<.95)hit=2;
+ if(ball.position.x<-6.55&&Math.abs(ball.position.z)<.95)hit=3;
+ if(hit>=0){goalsScored++;scoreEl.textContent='Goals: '+goalsScored;show('GOAL!');resetBall()}
+ // bounds
+ if(Math.abs(ball.position.x)>7.15||Math.abs(ball.position.z)>7.15){ball.position.x=THREE.MathUtils.clamp(ball.position.x,-7.1,7.1);ball.position.z=THREE.MathUtils.clamp(ball.position.z,-7.1,7.1);vel.multiplyScalar(-.45)}
+ renderer.render(scene,camera)
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
